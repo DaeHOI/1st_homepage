@@ -1,0 +1,889 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>GPU·COMPARE — 그래픽카드 스펙 & 성능 비교</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=Bebas+Neue&family=Noto+Sans+KR:wght@300;400;700&display=swap" rel="stylesheet" />
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<style>
+/* ── Reset & Variables ── */
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+:root {
+  --bg:        #080c10;
+  --surface:   #0f1621;
+  --surface2:  #161e2e;
+  --border:    #1e2d42;
+  --accent:    #00e5ff;
+  --accent2:   #ff4081;
+  --nvidia:    #76b900;
+  --amd:       #ed1c24;
+  --intel:     #0071c5;
+  --text:      #e2eaf5;
+  --muted:     #5a7090;
+  --font-display: 'Bebas Neue', sans-serif;
+  --font-mono:    'Space Mono', monospace;
+  --font-ui:      'Noto Sans KR', sans-serif;
+}
+
+html { scroll-behavior: smooth; }
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-ui);
+  min-height: 100vh;
+  overflow-x: hidden;
+}
+
+/* ── Grid noise overlay ── */
+body::before {
+  content: '';
+  position: fixed; inset: 0;
+  background-image:
+    radial-gradient(ellipse 80% 50% at 50% -20%, rgba(0,229,255,.06), transparent),
+    repeating-linear-gradient(0deg, transparent, transparent 39px, rgba(0,229,255,.03) 39px, rgba(0,229,255,.03) 40px),
+    repeating-linear-gradient(90deg, transparent, transparent 39px, rgba(0,229,255,.03) 39px, rgba(0,229,255,.03) 40px);
+  pointer-events: none;
+  z-index: 0;
+}
+
+/* ── Header ── */
+header {
+  position: relative; z-index: 10;
+  padding: 28px 40px 24px;
+  display: flex; align-items: center; justify-content: space-between;
+  border-bottom: 1px solid var(--border);
+  background: linear-gradient(180deg, rgba(0,229,255,.04) 0%, transparent 100%);
+}
+.logo {
+  font-family: var(--font-display);
+  font-size: 2.6rem;
+  letter-spacing: .12em;
+  color: var(--accent);
+  text-shadow: 0 0 30px rgba(0,229,255,.4);
+  line-height: 1;
+}
+.logo span { color: var(--text); }
+.header-sub {
+  font-family: var(--font-mono);
+  font-size: .68rem;
+  color: var(--muted);
+  letter-spacing: .1em;
+  margin-top: 4px;
+}
+.crawl-btn {
+  font-family: var(--font-mono);
+  font-size: .75rem;
+  letter-spacing: .08em;
+  padding: 10px 22px;
+  border: 1px solid var(--accent);
+  background: transparent;
+  color: var(--accent);
+  cursor: pointer;
+  transition: all .2s;
+  text-transform: uppercase;
+}
+.crawl-btn:hover { background: rgba(0,229,255,.12); box-shadow: 0 0 20px rgba(0,229,255,.2); }
+.crawl-btn.running { border-color: var(--accent2); color: var(--accent2); animation: pulse 1.2s infinite; }
+@keyframes pulse { 0%,100% { opacity:1 } 50% { opacity:.5 } }
+
+/* ── Stats bar ── */
+.stats-bar {
+  position: relative; z-index: 10;
+  display: flex; gap: 0;
+  border-bottom: 1px solid var(--border);
+}
+.stat-item {
+  flex: 1;
+  padding: 14px 20px;
+  border-right: 1px solid var(--border);
+  display: flex; flex-direction: column; gap: 2px;
+}
+.stat-item:last-child { border-right: none; }
+.stat-label { font-family: var(--font-mono); font-size: .6rem; color: var(--muted); letter-spacing: .12em; text-transform: uppercase; }
+.stat-value { font-family: var(--font-display); font-size: 1.6rem; letter-spacing: .05em; }
+.stat-value.nvidia { color: var(--nvidia); }
+.stat-value.amd    { color: var(--amd); }
+.stat-value.intel  { color: var(--intel); }
+.stat-value.total  { color: var(--accent); }
+
+/* ── Main layout ── */
+main {
+  position: relative; z-index: 10;
+  display: grid;
+  grid-template-columns: 340px 1fr;
+  height: calc(100vh - 130px);
+}
+
+/* ── Left panel – GPU list ── */
+.panel-left {
+  border-right: 1px solid var(--border);
+  display: flex; flex-direction: column;
+  overflow: hidden;
+}
+.panel-header {
+  padding: 16px 20px 12px;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+}
+.panel-title {
+  font-family: var(--font-mono);
+  font-size: .65rem;
+  letter-spacing: .15em;
+  color: var(--muted);
+  text-transform: uppercase;
+  margin-bottom: 10px;
+}
+.search-row { display: flex; gap: 8px; }
+.search-input {
+  flex: 1;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  color: var(--text);
+  padding: 8px 12px;
+  font-family: var(--font-mono);
+  font-size: .75rem;
+  outline: none;
+  transition: border-color .2s;
+}
+.search-input:focus { border-color: var(--accent); }
+.filter-row {
+  display: flex; gap: 6px; margin-top: 8px;
+}
+.filter-btn {
+  flex: 1;
+  padding: 5px 0;
+  font-family: var(--font-mono);
+  font-size: .65rem;
+  letter-spacing: .06em;
+  border: 1px solid var(--border);
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  transition: all .15s;
+}
+.filter-btn:hover { border-color: var(--text); color: var(--text); }
+.filter-btn.active-nvidia { border-color: var(--nvidia); color: var(--nvidia); background: rgba(118,185,0,.1); }
+.filter-btn.active-amd    { border-color: var(--amd);    color: var(--amd);    background: rgba(237,28,36,.1); }
+.filter-btn.active-intel  { border-color: var(--intel);  color: var(--intel);  background: rgba(0,113,197,.1); }
+.filter-btn.active-all    { border-color: var(--accent);  color: var(--accent); background: rgba(0,229,255,.08); }
+
+/* compare tray */
+.compare-tray {
+  padding: 10px 16px;
+  background: var(--surface2);
+  border-bottom: 1px solid var(--border);
+  display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+}
+.tray-label { font-family: var(--font-mono); font-size: .6rem; color: var(--muted); flex-shrink: 0; }
+.tray-chip {
+  display: flex; align-items: center; gap: 6px;
+  padding: 3px 10px 3px 12px;
+  border: 1px solid var(--border);
+  font-size: .68rem;
+  font-family: var(--font-mono);
+  white-space: nowrap;
+}
+.tray-chip button {
+  background: none; border: none; color: var(--accent2); cursor: pointer;
+  font-size: .8rem; line-height: 1; padding: 0;
+}
+.compare-go {
+  margin-left: auto;
+  padding: 5px 14px;
+  font-family: var(--font-mono);
+  font-size: .68rem;
+  background: var(--accent);
+  color: var(--bg);
+  border: none;
+  cursor: pointer;
+  font-weight: 700;
+  letter-spacing: .06em;
+  transition: opacity .2s;
+}
+.compare-go:hover { opacity: .85; }
+.compare-go:disabled { opacity: .3; cursor: default; }
+
+/* GPU list */
+.gpu-list { flex: 1; overflow-y: auto; }
+.gpu-list::-webkit-scrollbar { width: 4px; }
+.gpu-list::-webkit-scrollbar-track { background: var(--bg); }
+.gpu-list::-webkit-scrollbar-thumb { background: var(--border); }
+.gpu-item {
+  display: flex; align-items: center;
+  padding: 10px 16px;
+  border-bottom: 1px solid rgba(30,45,66,.6);
+  cursor: pointer;
+  transition: background .15s;
+  gap: 10px;
+}
+.gpu-item:hover { background: var(--surface); }
+.gpu-item.selected { background: rgba(0,229,255,.06); border-left: 2px solid var(--accent); }
+.brand-dot {
+  width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0;
+}
+.brand-dot.NVIDIA { background: var(--nvidia); }
+.brand-dot.AMD    { background: var(--amd); }
+.brand-dot.Intel  { background: var(--intel); }
+.gpu-name { font-size: .82rem; flex: 1; line-height: 1.2; }
+.gpu-meta { font-family: var(--font-mono); font-size: .6rem; color: var(--muted); }
+.add-compare-btn {
+  width: 22px; height: 22px; border-radius: 50%;
+  border: 1px solid var(--border);
+  background: none; color: var(--muted);
+  cursor: pointer; font-size: 1rem; line-height: 1;
+  display: flex; align-items: center; justify-content: center;
+  transition: all .15s;
+}
+.add-compare-btn:hover { border-color: var(--accent); color: var(--accent); }
+.add-compare-btn.added { border-color: var(--accent); color: var(--accent); background: rgba(0,229,255,.1); }
+
+/* ── Right panel – detail / compare ── */
+.panel-right {
+  overflow-y: auto;
+  padding: 28px 32px;
+  background: var(--bg);
+}
+.panel-right::-webkit-scrollbar { width: 4px; }
+.panel-right::-webkit-scrollbar-track { background: var(--bg); }
+.panel-right::-webkit-scrollbar-thumb { background: var(--border); }
+
+/* empty state */
+.empty-state {
+  display: flex; flex-direction: column;
+  align-items: center; justify-content: center;
+  height: 60vh;
+  opacity: .3;
+  font-family: var(--font-display);
+  font-size: 3.5rem;
+  letter-spacing: .2em;
+  color: var(--muted);
+  text-align: center;
+  gap: 12px;
+}
+.empty-state small {
+  font-family: var(--font-mono);
+  font-size: .7rem;
+  letter-spacing: .1em;
+}
+
+/* ── GPU detail card ── */
+.gpu-detail {}
+.detail-header {
+  display: flex; align-items: flex-start; justify-content: space-between;
+  margin-bottom: 28px; gap: 20px;
+}
+.detail-name {
+  font-family: var(--font-display);
+  font-size: 2.8rem;
+  letter-spacing: .04em;
+  line-height: 1;
+}
+.detail-brand-badge {
+  padding: 4px 14px;
+  font-family: var(--font-mono);
+  font-size: .7rem;
+  letter-spacing: .1em;
+}
+.detail-brand-badge.NVIDIA { background: rgba(118,185,0,.15); color: var(--nvidia); border: 1px solid var(--nvidia); }
+.detail-brand-badge.AMD    { background: rgba(237,28,36,.15); color: var(--amd);    border: 1px solid var(--amd); }
+.detail-brand-badge.Intel  { background: rgba(0,113,197,.15); color: var(--intel);  border: 1px solid var(--intel); }
+
+.section-title {
+  font-family: var(--font-mono);
+  font-size: .62rem;
+  letter-spacing: .15em;
+  color: var(--muted);
+  text-transform: uppercase;
+  margin-bottom: 12px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--border);
+}
+
+.spec-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: 12px;
+  margin-bottom: 28px;
+}
+.spec-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  padding: 14px 16px;
+}
+.spec-card-label {
+  font-family: var(--font-mono);
+  font-size: .58rem;
+  color: var(--muted);
+  letter-spacing: .1em;
+  text-transform: uppercase;
+  margin-bottom: 6px;
+}
+.spec-card-value {
+  font-family: var(--font-display);
+  font-size: 1.5rem;
+  letter-spacing: .04em;
+  color: var(--accent);
+}
+.spec-card-unit {
+  font-family: var(--font-mono);
+  font-size: .65rem;
+  color: var(--muted);
+  margin-left: 4px;
+}
+
+/* ── Compare view ── */
+.compare-view {}
+.compare-title {
+  font-family: var(--font-display);
+  font-size: 2rem;
+  letter-spacing: .1em;
+  margin-bottom: 24px;
+  color: var(--accent);
+}
+.chart-block {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  padding: 20px 24px;
+  margin-bottom: 20px;
+}
+.chart-title {
+  font-family: var(--font-mono);
+  font-size: .65rem;
+  color: var(--muted);
+  letter-spacing: .12em;
+  text-transform: uppercase;
+  margin-bottom: 16px;
+}
+.chart-wrap { position: relative; height: 220px; }
+
+/* compare table */
+.compare-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: .82rem;
+  margin-top: 20px;
+}
+.compare-table th {
+  font-family: var(--font-mono);
+  font-size: .68rem;
+  letter-spacing: .1em;
+  text-transform: uppercase;
+  padding: 10px 14px;
+  border-bottom: 2px solid var(--border);
+  text-align: left;
+  color: var(--muted);
+}
+.compare-table td {
+  padding: 10px 14px;
+  border-bottom: 1px solid rgba(30,45,66,.6);
+  font-family: var(--font-mono);
+  font-size: .75rem;
+}
+.compare-table tr:hover td { background: var(--surface2); }
+.compare-table .row-label { color: var(--muted); font-size: .68rem; }
+.compare-table .best { color: var(--accent); font-weight: 700; }
+
+/* loading */
+.loading {
+  display: flex; align-items: center; gap: 12px;
+  padding: 40px;
+  font-family: var(--font-mono);
+  font-size: .8rem;
+  color: var(--muted);
+}
+.spinner {
+  width: 20px; height: 20px;
+  border: 2px solid var(--border);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: spin .8s linear infinite;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+
+/* toast */
+.toast {
+  position: fixed; bottom: 28px; right: 28px;
+  background: var(--surface2);
+  border: 1px solid var(--accent);
+  color: var(--accent);
+  padding: 12px 22px;
+  font-family: var(--font-mono);
+  font-size: .75rem;
+  z-index: 1000;
+  transform: translateY(80px);
+  opacity: 0;
+  transition: all .3s;
+}
+.toast.show { transform: translateY(0); opacity: 1; }
+</style>
+</head>
+<body>
+
+<!-- Header -->
+<header>
+  <div>
+    <div class="logo">GPU<span>·</span>COMPARE</div>
+    <div class="header-sub">그래픽카드 스펙 &amp; 성능 비교 데이터베이스 // POWERED BY TECHPOWERUP + NANOREVIEW</div>
+  </div>
+  <button class="crawl-btn" id="crawlBtn" onclick="startCrawl()">▶ 데이터 수집 시작</button>
+</header>
+
+<!-- Stats bar -->
+<div class="stats-bar" id="statsBar">
+  <div class="stat-item"><div class="stat-label">전체 GPU</div><div class="stat-value total" id="statTotal">—</div></div>
+  <div class="stat-item"><div class="stat-label">NVIDIA</div><div class="stat-value nvidia" id="statNvidia">—</div></div>
+  <div class="stat-item"><div class="stat-label">AMD</div><div class="stat-value amd" id="statAmd">—</div></div>
+  <div class="stat-item"><div class="stat-label">Intel</div><div class="stat-value intel" id="statIntel">—</div></div>
+  <div class="stat-item"><div class="stat-label">마지막 수집</div><div class="stat-value total" id="statUpdated" style="font-size:.9rem">—</div></div>
+</div>
+
+<main>
+  <!-- Left panel -->
+  <aside class="panel-left">
+    <div class="panel-header">
+      <div class="panel-title">// GPU 목록</div>
+      <div class="search-row">
+        <input class="search-input" id="searchInput" type="text" placeholder="GPU 이름 검색..." oninput="onSearch()" />
+      </div>
+      <div class="filter-row">
+        <button class="filter-btn active-all" id="filterAll"   onclick="setFilter('')"      >ALL</button>
+        <button class="filter-btn" id="filterNvidia" onclick="setFilter('NVIDIA')">NVIDIA</button>
+        <button class="filter-btn" id="filterAmd"    onclick="setFilter('AMD')"   >AMD</button>
+        <button class="filter-btn" id="filterIntel"  onclick="setFilter('Intel')" >INTEL</button>
+      </div>
+    </div>
+
+    <!-- Compare tray -->
+    <div class="compare-tray">
+      <span class="tray-label">비교 선택:</span>
+      <div id="trayChips" style="display:flex;gap:6px;flex-wrap:wrap;flex:1"></div>
+      <button class="compare-go" id="compareGoBtn" onclick="showCompare()" disabled>비교하기 →</button>
+    </div>
+
+    <div class="gpu-list" id="gpuList">
+      <div class="loading"><div class="spinner"></div>GPU 목록 로딩 중...</div>
+    </div>
+  </aside>
+
+  <!-- Right panel -->
+  <section class="panel-right" id="panelRight">
+    <div class="empty-state">
+      <div>SELECT GPU</div>
+      <small>// 왼쪽에서 GPU를 선택하거나 데이터 수집을 시작하세요</small>
+    </div>
+  </section>
+</main>
+
+<div class="toast" id="toast"></div>
+
+<script>
+// ── State ──────────────────────────────────────
+const API = '';   // same origin; change to e.g. 'http://localhost:5000' for dev
+let allGpus = [];
+let filteredGpus = [];
+let selectedGpu = null;
+let compareList = [];   // GPU objects
+let brandFilter = '';
+let searchQuery = '';
+let chartInstances = [];
+
+// ── Init ──────────────────────────────────────
+async function init() {
+  await loadStats();
+  await loadGpus();
+  pollCrawlStatus();
+}
+
+// ── Stats ──────────────────────────────────────
+async function loadStats() {
+  try {
+    const r = await fetch(`${API}/api/stats`);
+    const d = await r.json();
+    document.getElementById('statTotal').textContent  = d.total ?? '—';
+    document.getElementById('statNvidia').textContent = d.NVIDIA ?? '—';
+    document.getElementById('statAmd').textContent    = d.AMD ?? '—';
+    document.getElementById('statIntel').textContent  = d.Intel ?? '—';
+    document.getElementById('statUpdated').textContent = new Date().toLocaleString('ko-KR');
+  } catch(e) { console.warn('stats error', e); }
+}
+
+// ── GPU List ──────────────────────────────────
+async function loadGpus() {
+  try {
+    const params = new URLSearchParams({ per_page: 200, sort: 'name' });
+    if (brandFilter) params.set('brand', brandFilter);
+    if (searchQuery) params.set('q', searchQuery);
+
+    const r = await fetch(`${API}/api/gpus?${params}`);
+    const d = await r.json();
+    allGpus = d.data || [];
+    filteredGpus = allGpus;
+    renderList();
+  } catch(e) {
+    document.getElementById('gpuList').innerHTML =
+      `<div class="loading" style="color:var(--accent2)">⚠ 서버에 연결할 수 없습니다. Flask 서버를 실행해 주세요.</div>`;
+  }
+}
+
+function renderList() {
+  const el = document.getElementById('gpuList');
+  if (!filteredGpus.length) {
+    el.innerHTML = `<div class="loading" style="color:var(--muted)">검색 결과가 없습니다.</div>`;
+    return;
+  }
+  el.innerHTML = filteredGpus.map(g => {
+    const isSelected = selectedGpu?.id === g.id;
+    const inCompare  = compareList.some(c => c.id === g.id);
+    return `
+      <div class="gpu-item${isSelected ? ' selected' : ''}" onclick="selectGpu(${g.id})">
+        <div class="brand-dot ${g.brand || ''}"></div>
+        <div>
+          <div class="gpu-name">${g.name}</div>
+          <div class="gpu-meta">${g.vram_gb ? g.vram_gb + 'GB' : '—'} · ${g.tdp_watt ? g.tdp_watt + 'W' : '—'} · ${g.release_year || '—'}</div>
+        </div>
+        <button class="add-compare-btn${inCompare ? ' added' : ''}"
+                onclick="event.stopPropagation(); toggleCompare(${g.id})"
+                title="비교에 추가">
+          ${inCompare ? '✓' : '+'}
+        </button>
+      </div>`;
+  }).join('');
+}
+
+function onSearch() {
+  searchQuery = document.getElementById('searchInput').value;
+  loadGpus();
+}
+
+function setFilter(brand) {
+  brandFilter = brand;
+  ['All','Nvidia','Amd','Intel'].forEach(b => {
+    const el = document.getElementById('filter' + b);
+    if (el) el.className = 'filter-btn';
+  });
+  const map = { '': 'filterAll', 'NVIDIA': 'filterNvidia', 'AMD': 'filterAmd', 'Intel': 'filterIntel' };
+  const activeId = map[brand];
+  if (activeId) {
+    const suffix = brand.toLowerCase() || 'all';
+    document.getElementById(activeId).className = `filter-btn active-${suffix}`;
+  }
+  loadGpus();
+}
+
+// ── GPU Detail ──────────────────────────────────
+async function selectGpu(id) {
+  try {
+    const r = await fetch(`${API}/api/gpus/${id}`);
+    const g = await r.json();
+    selectedGpu = g;
+    renderList();
+    renderDetail(g);
+  } catch(e) { console.error(e); }
+}
+
+function renderDetail(g) {
+  destroyCharts();
+  const brandClass = g.brand || 'Unknown';
+
+  const specs = [
+    { label: 'VRAM',         value: g.vram_gb,              unit: 'GB' },
+    { label: 'VRAM 타입',    value: g.vram_type,             unit: '' },
+    { label: 'VRAM 버스',    value: g.vram_bus_width,        unit: 'bit' },
+    { label: 'Base Clock',   value: g.base_clock_mhz,        unit: 'MHz' },
+    { label: 'Boost Clock',  value: g.boost_clock_mhz,       unit: 'MHz' },
+    { label: 'TDP',          value: g.tdp_watt,              unit: 'W' },
+    { label: 'FP32',         value: g.fp32_tflops,           unit: 'TFLOPS' },
+    { label: '메모리 대역폭', value: g.memory_bandwidth_gbps, unit: 'GB/s' },
+    { label: '트랜지스터',   value: g.transistors_billion,   unit: 'B' },
+    { label: '다이 크기',    value: g.die_size_mm2,          unit: 'mm²' },
+    { label: '공정',         value: g.process_node,          unit: '' },
+    { label: '아키텍처',     value: g.architecture,          unit: '' },
+  ].filter(s => s.value != null && s.value !== '');
+
+  const benchmarks = [
+    { label: 'PassMark',        value: g.passmark_score },
+    { label: '3DMark Time Spy', value: g.time_spy_score },
+    { label: 'Nanoreview Score',value: g.userbenchmark_score },
+  ].filter(s => s.value != null);
+
+  document.getElementById('panelRight').innerHTML = `
+    <div class="gpu-detail">
+      <div class="detail-header">
+        <div>
+          <div class="detail-name">${g.name}</div>
+          <div style="margin-top:6px;display:flex;gap:8px;align-items:center">
+            <span class="detail-brand-badge ${brandClass}">${g.brand || 'Unknown'}</span>
+            <span style="font-family:var(--font-mono);font-size:.65rem;color:var(--muted)">${g.architecture || ''} · ${g.release_year || ''}</span>
+          </div>
+        </div>
+        <button onclick="toggleCompare(${g.id})" id="detailCompareBtn"
+          style="font-family:var(--font-mono);font-size:.72rem;padding:10px 18px;
+                 border:1px solid var(--accent);background:transparent;color:var(--accent);cursor:pointer">
+          + 비교 추가
+        </button>
+      </div>
+
+      <div class="section-title">// 스펙</div>
+      <div class="spec-grid">
+        ${specs.map(s => `
+          <div class="spec-card">
+            <div class="spec-card-label">${s.label}</div>
+            <div class="spec-card-value">${s.value}<span class="spec-card-unit">${s.unit}</span></div>
+          </div>`).join('')}
+      </div>
+
+      ${benchmarks.length ? `
+        <div class="section-title">// 벤치마크 점수</div>
+        <div class="spec-grid">
+          ${benchmarks.map(s => `
+            <div class="spec-card">
+              <div class="spec-card-label">${s.label}</div>
+              <div class="spec-card-value" style="color:var(--accent2)">${s.value.toLocaleString()}</div>
+            </div>`).join('')}
+        </div>` : ''}
+
+      ${g.source_url ? `<div style="font-family:var(--font-mono);font-size:.65rem;color:var(--muted);margin-top:12px">
+        SOURCE: <a href="${g.source_url}" target="_blank" style="color:var(--accent)">${g.source_url}</a></div>` : ''}
+    </div>`;
+  updateDetailCompareBtn(g.id);
+}
+
+// ── Compare ──────────────────────────────────
+function toggleCompare(id) {
+  const gpu = allGpus.find(g => g.id === id);
+  if (!gpu) return;
+  const idx = compareList.findIndex(c => c.id === id);
+  if (idx >= 0) {
+    compareList.splice(idx, 1);
+    showToast(`${gpu.name} 제거됨`);
+  } else {
+    if (compareList.length >= 6) { showToast('최대 6개까지 비교 가능합니다'); return; }
+    compareList.push(gpu);
+    showToast(`${gpu.name} 추가됨`);
+  }
+  renderTray();
+  renderList();
+  if (selectedGpu) updateDetailCompareBtn(selectedGpu.id);
+}
+
+function updateDetailCompareBtn(id) {
+  const btn = document.getElementById('detailCompareBtn');
+  if (!btn) return;
+  const inCompare = compareList.some(c => c.id === id);
+  btn.textContent = inCompare ? '✓ 비교 목록에 있음' : '+ 비교 추가';
+  btn.style.borderColor = inCompare ? 'var(--muted)' : 'var(--accent)';
+}
+
+function renderTray() {
+  const chips = document.getElementById('trayChips');
+  chips.innerHTML = compareList.map(g => `
+    <div class="tray-chip">
+      <span class="brand-dot ${g.brand}" style="width:6px;height:6px;border-radius:50%;display:inline-block"></span>
+      ${g.name.replace(/^(NVIDIA |AMD |Intel )/i, '')}
+      <button onclick="toggleCompare(${g.id})">×</button>
+    </div>`).join('');
+  document.getElementById('compareGoBtn').disabled = compareList.length < 2;
+}
+
+async function showCompare() {
+  if (compareList.length < 2) return;
+  destroyCharts();
+
+  const ids = compareList.map(g => g.id).join(',');
+  let gpus;
+  try {
+    const r = await fetch(`${API}/api/compare?ids=${ids}`);
+    const d = await r.json();
+    gpus = d.data;
+  } catch(e) { return; }
+
+  const brandColors = { NVIDIA: '#76b900', AMD: '#ed1c24', Intel: '#0071c5', Unknown: '#5a7090' };
+  const colors = gpus.map(g => brandColors[g.brand] || '#5a7090');
+  const names  = gpus.map(g => g.name.replace(/^(NVIDIA |AMD |Intel )/i, ''));
+
+  // Spec comparison rows
+  const compareFields = [
+    { key: 'vram_gb',              label: 'VRAM (GB)',         unit: 'GB' },
+    { key: 'vram_bus_width',       label: 'VRAM 버스 (bit)',   unit: 'bit' },
+    { key: 'base_clock_mhz',       label: 'Base Clock (MHz)',  unit: 'MHz' },
+    { key: 'boost_clock_mhz',      label: 'Boost Clock (MHz)', unit: 'MHz' },
+    { key: 'tdp_watt',             label: 'TDP (W)',            unit: 'W' },
+    { key: 'fp32_tflops',          label: 'FP32 (TFLOPS)',     unit: 'TFLOPS' },
+    { key: 'memory_bandwidth_gbps',label: '메모리 대역폭',      unit: 'GB/s' },
+    { key: 'passmark_score',       label: 'PassMark',           unit: '' },
+    { key: 'time_spy_score',       label: '3DMark Time Spy',   unit: '' },
+  ];
+
+  // Build charts for numeric fields
+  const chartFields = [
+    { key: 'fp32_tflops',          label: 'FP32 연산 성능 (TFLOPS)' },
+    { key: 'passmark_score',       label: 'PassMark 점수' },
+    { key: 'memory_bandwidth_gbps',label: '메모리 대역폭 (GB/s)' },
+    { key: 'tdp_watt',             label: '전력 소비 (TDP W)' },
+  ];
+
+  let chartsHtml = chartFields.map((f, i) => {
+    const vals = gpus.map(g => g[f.key] || 0);
+    if (vals.every(v => v === 0)) return '';
+    return `<div class="chart-block">
+      <div class="chart-title">// ${f.label}</div>
+      <div class="chart-wrap"><canvas id="chart_${i}"></canvas></div>
+    </div>`;
+  }).join('');
+
+  // Comparison table
+  function bestIdx(vals, lowerBetter = false) {
+    if (vals.every(v => !v)) return -1;
+    const valid = vals.map((v,i) => ({v: v||0, i})).filter(x => x.v > 0);
+    if (!valid.length) return -1;
+    return lowerBetter
+      ? valid.reduce((a,b) => a.v < b.v ? a : b).i
+      : valid.reduce((a,b) => a.v > b.v ? a : b).i;
+  }
+
+  const tableRows = compareFields.map(f => {
+    const vals = gpus.map(g => g[f.key]);
+    const lowerBetter = f.key === 'tdp_watt';
+    const best = bestIdx(vals, lowerBetter);
+    const cells = vals.map((v, i) =>
+      `<td class="${i === best && v != null ? 'best' : ''}">${v != null ? Number(v).toLocaleString() + (f.unit ? ' ' + f.unit : '') : '—'}</td>`
+    ).join('');
+    return `<tr><td class="row-label">${f.label}</td>${cells}</tr>`;
+  }).join('');
+
+  document.getElementById('panelRight').innerHTML = `
+    <div class="compare-view">
+      <div class="compare-title">// GPU 비교</div>
+
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:24px">
+        ${chartsHtml}
+      </div>
+
+      <div class="section-title">// 스펙 비교 테이블</div>
+      <table class="compare-table">
+        <thead><tr>
+          <th>항목</th>
+          ${gpus.map((g,i) => `<th style="color:${colors[i]}">${g.name}</th>`).join('')}
+        </tr></thead>
+        <tbody>
+          <tr>
+            <td class="row-label">브랜드</td>
+            ${gpus.map((g,i) => `<td style="color:${colors[i]}">${g.brand}</td>`).join('')}
+          </tr>
+          <tr>
+            <td class="row-label">아키텍처</td>
+            ${gpus.map(g => `<td>${g.architecture || '—'}</td>`).join('')}
+          </tr>
+          <tr>
+            <td class="row-label">공정</td>
+            ${gpus.map(g => `<td>${g.process_node || '—'}</td>`).join('')}
+          </tr>
+          <tr>
+            <td class="row-label">출시연도</td>
+            ${gpus.map(g => `<td>${g.release_year || '—'}</td>`).join('')}
+          </tr>
+          <tr>
+            <td class="row-label">VRAM 타입</td>
+            ${gpus.map(g => `<td>${g.vram_type || '—'}</td>`).join('')}
+          </tr>
+          ${tableRows}
+        </tbody>
+      </table>
+      <div style="font-family:var(--font-mono);font-size:.6rem;color:var(--muted);margin-top:12px">
+        * <span style="color:var(--accent)">하이라이트</span> = 해당 항목 최고값 (TDP는 최저값)
+      </div>
+    </div>`;
+
+  // Render charts after DOM update
+  requestAnimationFrame(() => {
+    chartFields.forEach((f, i) => {
+      const canvas = document.getElementById(`chart_${i}`);
+      if (!canvas) return;
+      const vals = gpus.map(g => g[f.key] || 0);
+      if (vals.every(v => v === 0)) return;
+      const ctx = canvas.getContext('2d');
+      const inst = new Chart(ctx, {
+        type: 'bar',
+        data: {
+          labels: names,
+          datasets: [{
+            data: vals,
+            backgroundColor: colors.map(c => c + '33'),
+            borderColor: colors,
+            borderWidth: 2,
+          }]
+        },
+        options: {
+          responsive: true, maintainAspectRatio: false,
+          plugins: { legend: { display: false } },
+          scales: {
+            x: {
+              ticks: { color: '#5a7090', font: { family: 'Space Mono', size: 10 } },
+              grid: { color: '#1e2d42' }
+            },
+            y: {
+              ticks: { color: '#5a7090', font: { family: 'Space Mono', size: 10 } },
+              grid: { color: '#1e2d42' }
+            }
+          }
+        }
+      });
+      chartInstances.push(inst);
+    });
+  });
+}
+
+function destroyCharts() {
+  chartInstances.forEach(c => c.destroy());
+  chartInstances = [];
+}
+
+// ── Crawl ──────────────────────────────────
+async function startCrawl() {
+  const btn = document.getElementById('crawlBtn');
+  if (btn.classList.contains('running')) return;
+  try {
+    await fetch(`${API}/api/crawl`, { method: 'POST',
+      headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({ max_gpus: 80 }) });
+    btn.textContent = '⏳ 수집 중...';
+    btn.classList.add('running');
+    showToast('크롤링이 시작되었습니다 (약 3-5분 소요)');
+  } catch(e) { showToast('서버에 연결할 수 없습니다'); }
+}
+
+async function pollCrawlStatus() {
+  try {
+    const r = await fetch(`${API}/api/crawl/status`);
+    const d = await r.json();
+    const btn = document.getElementById('crawlBtn');
+    if (d.running) {
+      btn.textContent = '⏳ 수집 중...';
+      btn.classList.add('running');
+    } else {
+      btn.textContent = '▶ 데이터 수집 시작';
+      btn.classList.remove('running');
+      if (d.finished_at && d.count > 0) {
+        loadStats();
+        loadGpus();
+      }
+    }
+  } catch(e) {}
+  setTimeout(pollCrawlStatus, 5000);
+}
+
+// ── Toast ──────────────────────────────────
+function showToast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  setTimeout(() => t.classList.remove('show'), 2500);
+}
+
+init();
+</script>
+</body>
+</html>
